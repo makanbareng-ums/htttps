@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Makan Bareng — Edisi UMS (Simulasi Pembayaran Mitra UMKM)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .veto-card {
+      opacity: 0.48;
+      filter: grayscale(0.8);
+    }
+    .veto-card h3 {
+      text-decoration: line-through;
+      text-decoration-color: #e11d48;
+      text-decoration-thickness: 2px;
+    }
+    .spin-pulse {
+      animation: spinPulse 0.3s ease-in-out 2 alternate;
+    }
+    @keyframes spinPulse {
+      from { transform: scale(1); }
+      to { transform: scale(1.025); }
+    }
+    .badge-premium {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      color: #fff;
+    }
+    .badge-sorotan {
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      color: #fff;
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-toast {
+      animation: fadeSlideUp 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Toast Container (pengganti alert) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-xs w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- Modal Konfirmasi Reset Simulasi (pengganti confirm) -->
+  <div id="reset-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 animate-toast">
+      <h3 class="text-lg font-extrabold text-slate-900">Reset Simulasi?</h3>
+      <p class="text-sm text-slate-600 mt-1.5 leading-relaxed">
+        Semua label paket aktif dan riwayat pembayaran simulasi yang tersimpan di <code class="bg-slate-100 px-1 rounded">localStorage</code> akan dihapus.
+      </p>
+      <div class="flex items-center justify-end gap-2.5 mt-5">
+        <button onclick="closeResetModal()" class="px-4 py-2 rounded-xl text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          Batal
+        </button>
+        <button onclick="confirmClearSimulationData()" class="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white transition shadow-sm">
+          Ya, Hapus Semua
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header & Mode Switcher -->
+  <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 text-white flex items-center justify-center font-extrabold text-lg shadow-sm shadow-orange-200">
+          MB
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-extrabold text-lg leading-tight text-slate-900">Makan Bareng</h1>
+            <span class="text-[10px] font-bold uppercase tracking-wider bg-slate-900 text-white px-2 py-0.5 rounded-full">Edisi UMS</span>
+          </div>
+          <p class="text-xs text-slate-500 font-medium">Gonilan &bull; Pabelan &bull; Mendungan &bull; Menco</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher -->
+      <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200 w-full sm:w-auto">
+        <button id="tab-mahasiswa" onclick="switchMode('mahasiswa')" class="flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-slate-900 shadow-sm">
+          Mode Mahasiswa
+        </button>
+        <button id="tab-mitra" onclick="switchMode('mitra')" class="flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5">
+          Dashboard Mitra UMKM
+          <span id="mitra-count-pill" class="text-[11px] bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded-full font-bold">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl w-full mx-auto px-4 py-6 flex-1">
+
+    <!-- ==================== MODE MAHASISWA ==================== -->
+    <section id="view-mahasiswa">
+      <!-- Hero Banner -->
+      <div class="bg-gradient-to-br from-orange-500 via-orange-600 to-amber-600 rounded-2xl p-6 md:p-8 text-white shadow-md shadow-orange-200/70 mb-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+        <div class="max-w-2xl">
+          <span class="inline-block text-xs font-bold bg-white/20 backdrop-blur px-3 py-1 rounded-full mb-3 border border-white/20">
+            Sisi Gratis &bull; Mahasiswa UMS &amp; Anak Kos
+          </span>
+          <h2 class="text-2xl md:text-3xl font-extrabold leading-tight mb-2">
+            Anti-Wacana Makan Bareng Sekitar UMS
+          </h2>
+          <p class="text-orange-50 text-sm md:text-base leading-relaxed">
+            Pilih area atau cari menu, <span class="font-bold underline decoration-amber-200">Veto (coret)</span> tempat yang lagi nggak mood bareng teman, lalu tekan <span class="font-bold text-white">Spin Pemenang</span> dari sisa opsi terbaik!
+          </p>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto shrink-0">
+          <button onclick="spinWinner()" class="px-5 py-3 bg-white text-orange-600 hover:bg-orange-50 active:scale-[0.98] font-extrabold rounded-xl shadow-sm transition text-sm whitespace-nowrap">
+            Putar Pilihan (Spin Pemenang)
+          </button>
+          <button onclick="resetVeto()" class="px-4 py-3 bg-orange-700/60 hover:bg-orange-700 active:scale-[0.98] text-white font-semibold rounded-xl border border-white/25 transition text-sm whitespace-nowrap">
+            Reset Veto
+          </button>
+        </div>
+      </div>
+
+      <!-- Winner Box -->
+      <div id="winner-box" class="hidden mb-6 bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">🎉 Pemenang Spin Hari Ini</span>
+          <div class="flex flex-wrap items-center gap-2 mt-1">
+            <h3 id="winner-name" class="text-xl font-extrabold text-slate-900"></h3>
+            <span id="winner-badge" class="hidden text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full"></span>
+          </div>
+          <p id="winner-meta" class="text-sm text-slate-600 mt-1"></p>
+        </div>
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <a id="winner-map" href="#" target="_blank" rel="noopener noreferrer" class="flex-1 sm:flex-initial text-center px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold rounded-xl transition">
+            Buka Google Maps
+          </a>
+          <button onclick="document.getElementById('winner-box').classList.add('hidden')" class="px-3.5 py-2.5 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 text-sm font-semibold rounded-xl transition">
+            Tutup
+          </button>
+        </div>
+      </div>
+
+      <!-- Search & Filters -->
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 mb-6 shadow-sm">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-6 relative">
+            <input id="search-input" type="text" oninput="renderWarung()" placeholder="Cari nama warung, menu, atau jalan (contoh: Menco, Geprek, Wi-Fi)..." class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm" />
+          </div>
+          <div class="md:col-span-3">
+            <select id="area-filter" onchange="renderWarung()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm bg-white font-medium cursor-pointer">
+              <option value="Semua">Semua Area UMS</option>
+              <option value="Gonilan">Gonilan</option>
+              <option value="Pabelan">Pabelan</option>
+              <option value="Mendungan">Mendungan</option>
+              <option value="Menco">Menco</option>
+            </select>
+          </div>
+          <div class="md:col-span-3">
+            <select id="cat-filter" onchange="renderWarung()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm bg-white font-medium cursor-pointer">
+              <option value="Semua">Semua Kategori</option>
+              <option value="Ayam & Geprek">Ayam &amp; Geprek</option>
+              <option value="Nasi & Rumahan">Nasi &amp; Rumahan</option>
+              <option value="Mie & Bakso">Mie &amp; Bakso</option>
+              <option value="Kopi & Nongkrong">Kopi &amp; Nongkrong</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="font-semibold text-slate-600">Urutan:</span>
+            <span class="bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-full font-semibold">Premium &amp; Promo Sorotan tampil paling atas</span>
+          </div>
+          <div id="status-summary" class="font-semibold text-slate-700"></div>
+        </div>
+      </div>
+
+      <!-- Cards Grid -->
+      <div id="warung-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ==================== DASHBOARD MITRA UMKM ==================== -->
+    <section id="view-mitra" class="hidden space-y-6">
+      <!-- Intro Bar -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div>
+          <span class="inline-block text-[11px] font-bold uppercase tracking-wider bg-orange-100 text-orange-700 px-2.5 py-0.5 rounded-full mb-1.5">
+            Simulasi Pembayaran Mitra UMKM
+          </span>
+          <h2 class="text-xl font-extrabold text-slate-900">Dashboard Mitra UMKM — Aktifkan Paket Promosi</h2>
+          <p class="text-sm text-slate-600 mt-1">
+            Pilih warung dan paket promosi, lanjut ke pembayaran (QRIS atau Transfer Bank), lalu konfirmasi. Label paket langsung muncul di kartu warung dan tercatat di riwayat.
+          </p>
+        </div>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl px-5 py-3 text-left md:text-right shrink-0 w-full md:w-auto">
+          <div class="text-xs text-slate-500 font-medium">Total Pendapatan Simulasi</div>
+          <div id="total-revenue" class="text-2xl font-extrabold text-emerald-700">Rp0</div>
+        </div>
+      </div>
+
+      <!-- 2-Column Layout: Checkout Form & Summary -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Left: Step 1 & 2 -->
+        <div class="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
+          <!-- Step Indicator -->
+          <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+            <span id="step-badge-1" class="px-2.5 py-1 rounded-full bg-orange-600 text-white">1. Pilih Warung &amp; Paket</span>
+            <span class="text-slate-300">→</span>
+            <span id="step-badge-2" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-500">2. Pilih Metode Bayar</span>
+            <span class="text-slate-300">→</span>
+            <span id="step-badge-3" class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-500">3. Selesai</span>
+          </div>
+
+          <!-- STEP 1 -->
+          <div id="checkout-step-1" class="space-y-5">
+            <div>
+              <label for="select-warung" class="block text-sm font-bold text-slate-800 mb-1.5">Pilih Warung</label>
+              <select id="select-warung" onchange="updateOrderPreview()" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm bg-white font-medium cursor-pointer"></select>
+            </div>
+
+            <div>
+              <label class="block text-sm font-bold text-slate-800 mb-2">Pilih Paket Promosi</label>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- Paket Premium -->
+                <label class="cursor-pointer block">
+                  <input type="radio" name="paket" value="premium" checked class="peer sr-only" onchange="updateOrderPreview()" />
+                  <div class="h-full p-4 rounded-xl border-2 border-slate-200 peer-checked:border-orange-500 peer-checked:bg-orange-50/60 hover:border-orange-300 transition">
+                    <div class="flex items-center justify-between mb-2">
+                      <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full badge-premium uppercase tracking-wider">Premium</span>
+                      <span class="text-sm font-extrabold text-slate-900">Rp25.000</span>
+                    </div>
+                    <p class="text-xs font-bold text-slate-800 mb-1">Paket Premium (30 Hari)</p>
+                    <p class="text-xs text-slate-600 leading-relaxed">Label Premium oranye-amber di kartu warung, posisi prioritas teratas, dan rekomendasi utama saat pencarian.</p>
+                  </div>
+                </label>
+
+                <!-- Paket Promo Sorotan -->
+                <label class="cursor-pointer block">
+                  <input type="radio" name="paket" value="sorotan" class="peer sr-only" onchange="updateOrderPreview()" />
+                  <div class="h-full p-4 rounded-xl border-2 border-slate-200 peer-checked:border-blue-500 peer-checked:bg-blue-50/60 hover:border-blue-300 transition">
+                    <div class="flex items-center justify-between mb-2">
+                      <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full badge-sorotan uppercase tracking-wider">Promo Sorotan</span>
+                      <span class="text-sm font-extrabold text-slate-900">Rp10.000</span>
+                    </div>
+                    <p class="text-xs font-bold text-slate-800 mb-1">Promo Sorotan (7 Hari)</p>
+                    <p class="text-xs text-slate-600 leading-relaxed">Label Promo Sorotan berwarna biru agar warung lebih menonjol di daftar katalog mahasiswa.</p>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <button onclick="goToPaymentStep()" class="w-full py-3.5 bg-orange-600 hover:bg-orange-700 active:scale-[0.99] text-white font-extrabold rounded-xl shadow-sm transition text-sm">
+              Lanjut ke pembayaran
+            </button>
+          </div>
+
+          <!-- STEP 2 -->
+          <div id="checkout-step-2" class="hidden space-y-5">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-4">
+              <div>
+                <div class="text-xs text-slate-500 font-medium">Ringkasan Pesanan</div>
+                <div id="summary-warung-name" class="font-extrabold text-slate-900 text-base"></div>
+                <div id="summary-paket-name" class="text-xs font-semibold text-orange-600 mt-0.5"></div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs text-slate-500">Total Tagihan</div>
+                <div id="summary-total" class="text-xl font-extrabold text-slate-900"></div>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-sm font-bold text-slate-800 mb-2">Pilih Metode Pembayaran</label>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label class="cursor-pointer block">
+                  <input type="radio" name="metode" value="QRIS" checked class="peer sr-only" onchange="toggleMethodDetail()" />
+                  <div class="p-4 rounded-xl border-2 border-slate-200 peer-checked:border-orange-500 peer-checked:bg-orange-50/40 hover:border-orange-300 transition flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center font-extrabold text-xs shrink-0">QR</div>
+                    <div>
+                      <div class="font-bold text-sm text-slate-900">QRIS</div>
+                      <div class="text-xs text-slate-500">Scan cepat (Simulasi)</div>
+                    </div>
+                  </div>
+                </label>
+
+                <label class="cursor-pointer block">
+                  <input type="radio" name="metode" value="Transfer Bank" class="peer sr-only" onchange="toggleMethodDetail()" />
+                  <div class="p-4 rounded-xl border-2 border-slate-200 peer-checked:border-orange-500 peer-checked:bg-orange-50/40 hover:border-orange-300 transition flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-lg bg-blue-600 text-white flex items-center justify-center font-extrabold text-xs shrink-0">TF</div>
+                    <div>
+                      <div class="font-bold text-sm text-slate-900">Transfer Bank</div>
+                      <div class="text-xs text-slate-500">Virtual Account BSI (Simulasi)</div>
+                    </div>
+                  </div>
+                </label>
+              </div>
+            </div>
+
+            <!-- Payment Instruction Box: QRIS -->
+            <div id="detail-qris" class="border border-slate-200 rounded-xl p-4 bg-white flex flex-col sm:flex-row items-center gap-4">
+              <div class="w-28 h-28 bg-white border-2 border-slate-900 rounded-lg p-2 shrink-0 flex items-center justify-center">
+                <svg viewBox="0 0 100 100" class="w-full h-full" aria-label="Ilustrasi kode QR simulasi">
+                  <rect x="4" y="4" width="28" height="28" fill="#0f172a"/><rect x="9" y="9" width="18" height="18" fill="#fff"/><rect x="14" y="14" width="8" height="8" fill="#0f172a"/>
+                  <rect x="68" y="4" width="28" height="28" fill="#0f172a"/><rect x="73" y="9" width="18" height="18" fill="#fff"/><rect x="78" y="14" width="8" height="8" fill="#0f172a"/>
+                  <rect x="4" y="68" width="28" height="28" fill="#0f172a"/><rect x="9" y="73" width="18" height="18" fill="#fff"/><rect x="14" y="78" width="8" height="8" fill="#0f172a"/>
+                  <rect x="40" y="10" width="8" height="8" fill="#0f172a"/><rect x="52" y="10" width="8" height="8" fill="#0f172a"/>
+                  <rect x="40" y="24" width="12" height="8" fill="#0f172a"/><rect x="10" y="42" width="10" height="8" fill="#0f172a"/>
+                  <rect x="26" y="40" width="16" height="16" fill="#ea580c"/><rect x="48" y="42" width="8" height="14" fill="#0f172a"/>
+                  <rect x="64" y="42" width="10" height="10" fill="#0f172a"/><rect x="80" y="42" width="14" height="8" fill="#0f172a"/>
+                  <rect x="42" y="64" width="10" height="10" fill="#0f172a"/><rect x="58" y="64" width="12" height="8" fill="#0f172a"/>
+                  <rect x="76" y="60" width="16" height="12" fill="#0f172a"/><rect x="42" y="80" width="18" height="10" fill="#0f172a"/>
+                  <rect x="68" y="80" width="10" height="10" fill="#0f172a"/><rect x="84" y="80" width="10" height="10" fill="#0f172a"/>
+                </svg>
+              </div>
+              <div class="text-center sm:text-left">
+                <div class="text-xs font-bold text-orange-600 uppercase tracking-wider">QRIS Makan Bareng UMS (Simulasi)</div>
+                <p class="text-sm font-bold text-slate-900 mt-0.5">NMID: ID102026000UMS01</p>
+                <p class="text-xs text-slate-600 mt-1">Ini adalah kode QR simulasi untuk keperluan demonstrasi. Tidak ada saldo asli yang terpotong.</p>
+              </div>
+            </div>
+
+            <!-- Payment Instruction Box: Transfer Bank -->
+            <div id="detail-transfer" class="hidden border border-slate-200 rounded-xl p-4 bg-white space-y-2">
+              <div class="text-xs font-bold text-blue-600 uppercase tracking-wider">Transfer Bank / Virtual Account (Simulasi)</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="text-sm font-bold text-slate-900">
+                  Bank BSI (Simulasi) — VA: <span id="va-number" class="font-mono bg-slate-100 px-2 py-0.5 rounded border border-slate-200">8808 2026 0019 2026</span>
+                </p>
+                <button type="button" onclick="copyVA()" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition">
+                  Salin VA
+                </button>
+              </div>
+              <p class="text-xs text-slate-600">Atas Nama: Makan Bareng UMS Demo. Tekan tombol konfirmasi di bawah untuk menyelesaikan simulasi pembayaran.</p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <button onclick="backToStep1()" class="px-5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition text-sm">
+                Kembali
+              </button>
+              <button onclick="confirmPayment()" class="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold rounded-xl shadow-sm transition text-sm">
+                Konfirmasi bayar (simulasi)
+              </button>
+            </div>
+          </div>
+
+          <!-- Success Banner -->
+          <div id="payment-success-msg" class="hidden bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl p-4 text-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
+              <p class="font-extrabold">✅ Pembayaran simulasi berhasil!</p>
+              <p id="payment-success-detail" class="text-xs mt-0.5 text-emerald-800"></p>
+            </div>
+            <button onclick="switchMode('mahasiswa')" class="px-3.5 py-2 bg-emerald-600 text-white text-xs font-bold rounded-lg shrink-0 hover:bg-emerald-700 transition">
+              Lihat di Katalog
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Status Paket Warung Aktif -->
+        <div class="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-extrabold text-base text-slate-900">Status Paket Warung Aktif</h3>
+            <span id="active-pkg-count" class="text-xs font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">0 aktif</span>
+          </div>
+          <p class="text-xs text-slate-500 mb-4">Daftar warung yang saat ini memiliki label promosi aktif pada katalog Mode Mahasiswa.</p>
+          <div id="active-warung-list" class="space-y-2.5 flex-1"></div>
+        </div>
+      </div>
+
+      <!-- Riwayat Pembayaran -->
+      <div class="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h3 class="font-extrabold text-base text-slate-900">Riwayat Pembayaran (Simulasi)</h3>
+            <p class="text-xs text-slate-500">Semua transaksi simulasi tersimpan otomatis di browser (<code class="bg-slate-100 px-1 rounded">localStorage</code>).</p>
+          </div>
+          <button onclick="openResetModal()" class="px-3.5 py-2 text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition">
+            Reset Simulasi
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs text-slate-500 uppercase tracking-wider">
+                <th class="py-2.5 pr-4">Waktu</th>
+                <th class="py-2.5 pr-4">ID Transaksi</th>
+                <th class="py-2.5 pr-4">Warung</th>
+                <th class="py-2.5 pr-4">Paket</th>
+                <th class="py-2.5 pr-4">Metode</th>
+                <th class="py-2.5 pr-4">Nominal</th>
+                <th class="py-2.5">Status</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody" class="divide-y divide-slate-100 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 mt-10 py-4 px-4 text-center text-xs text-slate-500">
+    Makan Bareng — Edisi UMS &bull; Simulasi Aplikasi Web Ekonomi Digital &amp; Pembayaran Mitra UMKM
+  </footer>
+
+  <script>
+    const PACKAGES = {
+      premium: {
+        key: 'premium',
+        label: 'Premium',
+        fullName: 'Paket Premium (30 Hari)',
+        price: 25000,
+        badgeClass: 'badge-premium'
+      },
+      sorotan: {
+        key: 'sorotan',
+        label: 'Promo Sorotan',
+        fullName: 'Promo Sorotan (7 Hari)',
+        price: 10000,
+        badgeClass: 'badge-sorotan'
+      }
+    };
+
+    const DEFAULT_WARUNGS = [
+      { id: 1, name: "Ayam Geprek Mas Budi", area: "Gonilan", cat: "Ayam & Geprek", price: "Rp12.000 – Rp18.000", tags: "Pedas, Ambil Nasi", maps: "https://www.google.com/maps/search/?api=1&query=Ayam+Geprek+Gonilan+UMS" },
+      { id: 2, name: "Warung Makan Mbak Yanti", area: "Pabelan", cat: "Nasi & Rumahan", price: "Rp10.000 – Rp15.000", tags: "Murah, Prasmanan", maps: "https://www.google.com/maps/search/?api=1&query=Warung+Makan+Pabelan+UMS" },
+      { id: 3, name: "Mie & Bakso Pak Joko", area: "Menco", cat: "Mie & Bakso", price: "Rp12.000 – Rp20.000", tags: "Porsi Besar, Cepat", maps: "https://www.google.com/maps/search/?api=1&query=Bakso+Menco+UMS" },
+      { id: 4, name: "Kopi Sudut Kampus", area: "Mendungan", cat: "Kopi & Nongkrong", price: "Rp15.000 – Rp25.000", tags: "Wi-Fi, Colokan", maps: "https://www.google.com/maps/search/?api=1&query=Kopi+Mendungan+UMS" },
+      { id: 5, name: "Nasi Goreng Bang Ali", area: "Gonilan", cat: "Nasi & Rumahan", price: "Rp13.000 – Rp19.000", tags: "Buka Malam, Enak", maps: "https://www.google.com/maps/search/?api=1&query=Nasi+Goreng+Gonilan+UMS" },
+      { id: 6, name: "Geprek Juara Menco", area: "Menco", cat: "Ayam & Geprek", price: "Rp11.000 – Rp17.000", tags: "Free Es Teh, Wi-Fi", maps: "https://www.google.com/maps/search/?api=1&query=Geprek+Menco+UMS" },
+      { id: 7, name: "Angkringan & Susu Segar Pabelan", area: "Pabelan", cat: "Kopi & Nongkrong", price: "Rp8.000 – Rp15.000", tags: "Nongkrong, Murah", maps: "https://www.google.com/maps/search/?api=1&query=Angkringan+Pabelan+UMS" },
+      { id: 8, name: "Mie Ayam Barokah", area: "Mendungan", cat: "Mie & Bakso", price: "Rp10.000 – Rp14.000", tags: "Hemat Kos, Ramai", maps: "https://www.google.com/maps/search/?api=1&query=Mie+Ayam+Mendungan+UMS" },
+      { id: 9, name: "Warung Penyetan Berkah", area: "Gonilan", cat: "Ayam & Geprek", price: "Rp14.000 – Rp22.000", tags: "Sambal Mantap, Parkir Luas", maps: "https://www.google.com/maps/search/?api=1&query=Penyetan+Gonilan+UMS" }
+    ];
+
+    const STORAGE_KEY = 'makanbareng_ums_payment_sim_v1';
+    let vetoedIds = new Set();
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const styles = {
+        success: 'bg-emerald-600 text-white',
+        warning: 'bg-slate-900 text-white',
+        info: 'bg-orange-600 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold animate-toast ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 250);
+      }, 2800);
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { packagesByWarung: {}, history: [] };
+    }
+
+    function saveState(state) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function formatRupiah(num) {
+      return 'Rp' + Number(num || 0).toLocaleString('id-ID');
+    }
+
+    function switchMode(mode) {
+      const mView = document.getElementById('view-mahasiswa');
+      const uView = document.getElementById('view-mitra');
+      const tM = document.getElementById('tab-mahasiswa');
+      const tU = document.getElementById('tab-mitra');
+
+      if (mode === 'mahasiswa') {
+        mView.classList.remove('hidden');
+        uView.classList.add('hidden');
+        tM.className = "flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-slate-900 shadow-sm";
+        tU.className = "flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900 flex items-center justify-center gap-1.5";
+        renderWarung();
+      } else {
+        mView.classList.add('hidden');
+        uView.classList.remove('hidden');
+        tU.className = "flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition bg-white text-slate-900 shadow-sm flex items-center justify-center gap-1.5";
+        tM.className = "flex-1 sm:flex-initial px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition text-slate-600 hover:text-slate-900";
+        renderMitraDashboard();
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function getFilteredWarungs() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const area = document.getElementById('area-filter').value;
+      const cat = document.getElementById('cat-filter').value;
+      const state = loadState();
+
+      return DEFAULT_WARUNGS
+        .filter(w => {
+          const matchQ = !q || w.name.toLowerCase().includes(q) || w.area.toLowerCase().includes(q) || w.cat.toLowerCase().includes(q) || w.tags.toLowerCase().includes(q);
+          const matchArea = area === 'Semua' || w.area === area;
+          const matchCat = cat === 'Semua' || w.cat === cat;
+          return matchQ && matchArea && matchCat;
+        })
+        .sort((a, b) => {
+          const pa = state.packagesByWarung[a.id];
+          const pb = state.packagesByWarung[b.id];
+          const rank = p => p === 'premium' ? 2 : (p === 'sorotan' ? 1 : 0);
+          return rank(pb) - rank(pa);
+        });
+    }
+
+    function renderWarung() {
+      const list = getFilteredWarungs();
+      const state = loadState();
+      const grid = document.getElementById('warung-grid');
+      const activeCount = list.filter(w => !vetoedIds.has(w.id)).length;
+      document.getElementById('status-summary').textContent = `${activeCount} opsi siap di-spin (${list.length} warung tampil)`;
+
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-10 bg-white border border-dashed border-slate-300 rounded-2xl text-sm text-slate-500">Tidak ada warung yang cocok dengan filter pencarian.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map(w => {
+        const isVeto = vetoedIds.has(w.id);
+        const pkgKey = state.packagesByWarung[w.id];
+        const pkg = pkgKey ? PACKAGES[pkgKey] : null;
+        const borderClass = pkgKey === 'premium'
+          ? 'border-orange-400 ring-2 ring-orange-100'
+          : (pkgKey === 'sorotan' ? 'border-blue-400 ring-2 ring-blue-100' : 'border-slate-200');
+
+        return `
+          <div class="bg-white rounded-2xl border ${borderClass} p-4 shadow-sm flex flex-col justify-between transition ${isVeto ? 'veto-card' : 'hover:shadow-md'}">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-2">
+                <span class="text-[11px] font-bold bg-slate-100 text-slate-700 px-2.5 py-0.5 rounded-full">${w.area}</span>
+                ${pkg
+                  ? `<span class="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${pkg.badgeClass}">${pkg.label}</span>`
+                  : `<span class="text-[11px] text-slate-400 font-medium">${w.cat}</span>`}
+              </div>
+              <h3 class="font-extrabold text-base text-slate-900 leading-snug">${w.name}</h3>
+              <p class="text-xs font-semibold text-orange-600 mt-1">${w.price}</p>
+              <p class="text-xs text-slate-500 mt-1.5">${w.tags}</p>
+            </div>
+            <div class="flex items-center gap-2 mt-4 pt-3 border-t border-slate-100">
+              <button onclick="toggleVeto(${w.id})" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold transition ${isVeto ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-rose-50 text-rose-600 hover:bg-rose-100 border border-rose-200'}">
+                ${isVeto ? 'Batal Veto' : 'Veto (Coret)'}
+              </button>
+              <a href="${w.maps}" target="_blank" rel="noopener noreferrer" class="py-2 px-3.5 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition">
+                Maps
+              </a>
+            </div>
+          </div>
+        `;
+      }).join('');
+      updateHeaderCounter();
+    }
+
+    function toggleVeto(id) {
+      const warung = DEFAULT_WARUNGS.find(w => w.id === id);
+      if (vetoedIds.has(id)) {
+        vetoedIds.delete(id);
+        showToast(`"${warung.name}" dikembalikan ke pilihan spin.`, 'info');
+      } else {
+        vetoedIds.add(id);
+        showToast(`"${warung.name}" di-veto (dicoret dari spin).`, 'warning');
+      }
+      renderWarung();
+    }
+
+    function resetVeto() {
+      if (vetoedIds.size === 0) {
+        showToast('Belum ada warung yang di-veto.', 'info');
+        return;
+      }
+      vetoedIds.clear();
+      renderWarung();
+      showToast('Semua veto telah di-reset!', 'success');
+    }
+
+    function spinWinner() {
+      const candidates = getFilteredWarungs().filter(w => !vetoedIds.has(w.id));
+      if (candidates.length === 0) {
+        showToast('Semua warung sedang di-veto atau kosong. Tekan Reset Veto dulu.', 'warning');
+        return;
+      }
+      const winner = candidates[Math.floor(Math.random() * candidates.length)];
+      const state = loadState();
+      const pkg = state.packagesByWarung[winner.id] ? PACKAGES[state.packagesByWarung[winner.id]] : null;
+
+      document.getElementById('winner-name').textContent = winner.name;
+      const badgeEl = document.getElementById('winner-badge');
+      if (pkg) {
+        badgeEl.textContent = pkg.label;
+        badgeEl.className = `text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${pkg.badgeClass}`;
+        badgeEl.classList.remove('hidden');
+      } else {
+        badgeEl.classList.add('hidden');
+      }
+
+      document.getElementById('winner-meta').textContent = `${winner.area} • ${winner.cat} • ${winner.price} (${winner.tags})`;
+      document.getElementById('winner-map').href = winner.maps;
+
+      const box = document.getElementById('winner-box');
+      box.classList.remove('hidden', 'spin-pulse');
+      void box.offsetWidth;
+      box.classList.add('spin-pulse');
+    }
+
+    function populateWarungSelect() {
+      const sel = document.getElementById('select-warung');
+      const currentVal = sel.value;
+      const state = loadState();
+      sel.innerHTML = DEFAULT_WARUNGS.map(w => {
+        const pkgKey = state.packagesByWarung[w.id];
+        const status = pkgKey ? ` (Aktif: ${PACKAGES[pkgKey].label})` : '';
+        return `<option value="${w.id}">${w.name} — ${w.area}${status}</option>`;
+      }).join('');
+      if (currentVal) sel.value = currentVal;
+    }
+
+    function getSelectedOrder() {
+      const warungId = Number(document.getElementById('select-warung').value);
+      const warung = DEFAULT_WARUNGS.find(w => w.id === warungId) || DEFAULT_WARUNGS[0];
+      const pkgInput = document.querySelector('input[name="paket"]:checked');
+      const pkg = PACKAGES[pkgInput ? pkgInput.value : 'premium'];
+      return { warung, pkg };
+    }
+
+    function updateOrderPreview() {
+      const { warung, pkg } = getSelectedOrder();
+      document.getElementById('summary-warung-name').textContent = `${warung.name} (${warung.area})`;
+      document.getElementById('summary-paket-name').textContent = pkg.fullName;
+      document.getElementById('summary-total').textContent = formatRupiah(pkg.price);
+    }
+
+    function goToPaymentStep() {
+      updateOrderPreview();
+      document.getElementById('checkout-step-1').classList.add('hidden');
+      document.getElementById('checkout-step-2').classList.remove('hidden');
+      document.getElementById('payment-success-msg').classList.add('hidden');
+      document.getElementById('step-badge-1').className = "px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
+      document.getElementById('step-badge-2').className = "px-2.5 py-1 rounded-full bg-orange-600 text-white";
+      document.getElementById('step-badge-3').className = "px-2.5 py-1 rounded-full bg-slate-100 text-slate-500";
+      toggleMethodDetail();
+    }
+
+    function backToStep1() {
+      document.getElementById('checkout-step-2').classList.add('hidden');
+      document.getElementById('checkout-step-1').classList.remove('hidden');
+      document.getElementById('step-badge-1').className = "px-2.5 py-1 rounded-full bg-orange-600 text-white";
+      document.getElementById('step-badge-2').className = "px-2.5 py-1 rounded-full bg-slate-100 text-slate-500";
+    }
+
+    function toggleMethodDetail() {
+      const method = document.querySelector('input[name="metode"]:checked')?.value || 'QRIS';
+      const qrisBox = document.getElementById('detail-qris');
+      const tfBox = document.getElementById('detail-transfer');
+      if (method === 'QRIS') {
+        qrisBox.classList.remove('hidden');
+        tfBox.classList.add('hidden');
+      } else {
+        qrisBox.classList.add('hidden');
+        tfBox.classList.remove('hidden');
+      }
+    }
+
+    function copyVA() {
+      const vaText = document.getElementById('va-number').textContent.replace(/\s+/g, '');
+      const temp = document.createElement('input');
+      temp.value = vaText;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      temp.remove();
+      showToast('Nomor Virtual Account BSI disalin!', 'success');
+    }
+
+    function confirmPayment() {
+      const { warung, pkg } = getSelectedOrder();
+      const method = document.querySelector('input[name="metode"]:checked')?.value || 'QRIS';
+      const state = loadState();
+
+      const now = new Date();
+      const timeStr = now.toLocaleString('id-ID', { dateStyle: 'short', timeStyle: 'short' });
+      const trxId = 'MB-' + String(Date.now()).slice(-6);
+
+      state.packagesByWarung[warung.id] = pkg.key;
+      state.history.unshift({
+        trxId,
+        time: timeStr,
+        warungId: warung.id,
+        warungName: warung.name,
+        area: warung.area,
+        paketKey: pkg.key,
+        paketLabel: pkg.label,
+        method,
+        amount: pkg.price,
+        status: 'Lunas (Simulasi)'
+      });
+      saveState(state);
+
+      document.getElementById('checkout-step-2').classList.add('hidden');
+      document.getElementById('checkout-step-1').classList.remove('hidden');
+      document.getElementById('step-badge-1').className = "px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
+      document.getElementById('step-badge-2').className = "px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800";
+      document.getElementById('step-badge-3').className = "px-2.5 py-1 rounded-full bg-emerald-600 text-white";
+
+      const msg = document.getElementById('payment-success-msg');
+      document.getElementById('payment-success-detail').textContent =
+        `${trxId} • ${warung.name} kini memiliki label "${pkg.label}" via ${method} (${formatRupiah(pkg.price)}).`;
+      msg.classList.remove('hidden');
+
+      showToast(`Pembayaran ${trxId} berhasil!`, 'success');
+      renderMitraDashboard();
+      renderWarung();
+    }
+
+    function updateHeaderCounter() {
+      const state = loadState();
+      const count = Object.keys(state.packagesByWarung).length;
+      document.getElementById('mitra-count-pill').textContent = count;
+    }
+
+    function renderMitraDashboard() {
+      const state = loadState();
+      populateWarungSelect();
+      updateHeaderCounter();
+
+      const activeIds = Object.keys(state.packagesByWarung);
+      document.getElementById('active-pkg-count').textContent = `${activeIds.length} aktif`;
+      const activeContainer = document.getElementById('active-warung-list');
+
+      if (activeIds.length === 0) {
+        activeContainer.innerHTML = `<div class="text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl p-5 text-center">Belum ada warung yang mengaktifkan paket promosi.</div>`;
+      } else {
+        activeContainer.innerHTML = activeIds.map(id => {
+          const w = DEFAULT_WARUNGS.find(item => item.id === Number(id));
+          if (!w) return '';
+          const pkg = PACKAGES[state.packagesByWarung[id]];
+          return `
+            <div class="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50">
+              <div>
+                <div class="text-sm font-bold text-slate-900">${w.name}</div>
+                <div class="text-[11px] text-slate-500">${w.area} • ${w.cat}</div>
+              </div>
+              <span class="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full ${pkg.badgeClass} shrink-0">${pkg.label}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const totalRev = state.history.reduce((sum, h) => sum + Number(h.amount || 0), 0);
+      document.getElementById('total-revenue').textContent = formatRupiah(totalRev);
+
+      const tbody = document.getElementById('history-tbody');
+      if (state.history.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-6 text-center text-slate-400 text-xs">Belum ada riwayat pembayaran simulasi.</td></tr>`;
+      } else {
+        tbody.innerHTML = state.history.map(h => {
+          const pkg = PACKAGES[h.paketKey] || PACKAGES.premium;
+          return `
+            <tr>
+              <td class="py-3 pr-4 text-slate-500 whitespace-nowrap">${h.time}</td>
+              <td class="py-3 pr-4 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">${h.trxId}</td>
+              <td class="py-3 pr-4 font-bold text-slate-900 whitespace-nowrap">${h.warungName}</td>
+              <td class="py-3 pr-4 whitespace-nowrap"><span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${pkg.badgeClass}">${h.paketLabel}</span></td>
+              <td class="py-3 pr-4 text-slate-700 whitespace-nowrap">${h.method}</td>
+              <td class="py-3 pr-4 font-bold text-slate-900 whitespace-nowrap">${formatRupiah(h.amount)}</td>
+              <td class="py-3 whitespace-nowrap"><span class="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">${h.status}</span></td>
+            </tr>
+          `;
+        }).join('');
+      }
+    }
+
+    function openResetModal() {
+      const modal = document.getElementById('reset-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeResetModal() {
+      const modal = document.getElementById('reset-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function confirmClearSimulationData() {
+      localStorage.removeItem(STORAGE_KEY);
+      document.getElementById('payment-success-msg').classList.add('hidden');
+      document.getElementById('step-badge-1').className = "px-2.5 py-1 rounded-full bg-orange-600 text-white";
+      document.getElementById('step-badge-2').className = "px-2.5 py-1 rounded-full bg-slate-100 text-slate-500";
+      document.getElementById('step-badge-3').className = "px-2.5 py-1 rounded-full bg-slate-100 text-slate-500";
+      closeResetModal();
+      renderMitraDashboard();
+      renderWarung();
+      showToast('Data simulasi berhasil di-reset.', 'info');
+    }
+
+    // Init
+    renderWarung();
+    renderMitraDashboard();
+  </script>
+</body>
+</html>
